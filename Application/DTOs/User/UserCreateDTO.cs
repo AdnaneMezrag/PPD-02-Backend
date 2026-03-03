@@ -11,5 +11,9 @@ namespace Application.DTOs.User
         public string Email { get; set; } = default!;
         public string Password { get; set; } = default!;
 
+        // Modifications
+        public string? CurrentCareerGoal { get; set; } // Allows Null
+        public string? FieldOfInterest { get; set; } // Allows Null
+
     }
 }

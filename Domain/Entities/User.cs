@@ -21,5 +21,9 @@ namespace Domain.Entities
         public string FullName => $"{FirstName} {LastName}".Trim();
         public ICollection<RefreshToken>? RefreshTokens { get; set; }
 
+        // Modification To Add to the Configuration for migration
+        public string? CurrentCareerGoal { get; set; } = default!; // Allows Null
+        public string? FieldOfInterest { get; set; } = default!; // Allows Null
+
     }
 }

@@ -62,6 +62,14 @@ namespace Infrastructure.Configurations
                     .IsUnique()
                     .HasDatabaseName("IX_Users_Email"); // Named index
 
+                builder.Property(u => u.CurrentCareerGoal)
+                    .HasMaxLength(200)       // choose appropriate length
+                    .IsRequired(false);      // because it's nullable
+
+                builder.Property(u => u.FieldOfInterest)
+                    .HasMaxLength(150)       // choose appropriate length
+                    .IsRequired(false);      // because it's nullable
+
                 // Seed Data (Optional)
                 builder.HasData(
                     new User
@@ -75,6 +83,7 @@ namespace Infrastructure.Configurations
                     }
                 );
             }
+        
         }
     }
 }
