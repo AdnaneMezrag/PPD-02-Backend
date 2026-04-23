@@ -1,4 +1,4 @@
-﻿using API.Utilities;
+using API.Utilities;
 using Application.Configurations;
 using Application.Mapping;
 using Application.Services;
@@ -11,7 +11,12 @@ using Infrastructure.Configurations;
 using Infrastructure.Repositories;
 using Infrastructure.Utilities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Http;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi.Models;
+using Polly;
+using Polly.Extensions.Http;
 using System.Text;
 
 
@@ -64,6 +69,34 @@ namespace Backend
 
             //Register TokenService
             builder.Services.AddScoped<TokenService>();
+            builder.Services.AddScoped<AiModuleService>();
+            builder.Services.AddSingleton<AiConversationMemoryService>();
+            builder.Services.AddSingleton<AiMonitoringService>();
+
+            builder.Services.Configure<AiServiceSettings>(builder.Configuration.GetSection("AiService"));
+            builder.Services.AddHttpClient<AiService>((serviceProvider, client) =>
+            {
+                var options = serviceProvider.GetRequiredService<IOptions<AiServiceSettings>>().Value;
+                client.BaseAddress = new Uri(options.BaseUrl);
+                client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
+            })
+            .AddPolicyHandler((serviceProvider, _) =>
+            {
+                var settings = serviceProvider.GetRequiredService<IOptions<AiServiceSettings>>().Value;
+                return HttpPolicyExtensions
+                    .HandleTransientHttpError()
+                    .WaitAndRetryAsync(
+                        settings.RetryCount,
+                        attempt => TimeSpan.FromMilliseconds(settings.RetryBaseDelayMs * Math.Pow(2, attempt - 1)),
+                        onRetry: (outcome, delay, attempt, _) =>
+                        {
+                            var logger = serviceProvider.GetService<ILoggerFactory>()?.CreateLogger("AiHttpRetry");
+                            logger?.LogWarning(
+                                "AI HTTP retry attempt {Attempt} after {DelayMs}ms. Status={Status}",
+                                attempt, delay.TotalMilliseconds,
+                                outcome.Result?.StatusCode.ToString() ?? outcome.Exception?.Message);
+                        });
+            });
 
 
             // Bind and register JwtSettings
@@ -84,7 +117,32 @@ namespace Backend
             // Add Controllers and Swagger
             builder.Services.AddControllers();
             builder.Services.AddEndpointsApiExplorer();
-            builder.Services.AddSwaggerGen();
+            builder.Services.AddSwaggerGen(c =>
+            {
+                c.SwaggerDoc("v1", new OpenApiInfo { Title = "Mini Coursera API", Version = "v1" });
+                c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+                {
+                    Description = "JWT Authorization. Paste your token from login. Do NOT include 'Bearer' - it's added automatically.",
+                    Name = "Authorization",
+                    In = ParameterLocation.Header,
+                    Type = SecuritySchemeType.Http,
+                    Scheme = "bearer"
+                });
+                c.AddSecurityRequirement(new OpenApiSecurityRequirement
+                {
+                    {
+                        new OpenApiSecurityScheme
+                        {
+                            Reference = new OpenApiReference
+                            {
+                                Type = ReferenceType.SecurityScheme,
+                                Id = "Bearer"
+                            }
+                        },
+                        Array.Empty<string>()
+                    }
+                });
+            });
 
             // ✅ CORS for Production
             builder.Services.AddCors(options =>
